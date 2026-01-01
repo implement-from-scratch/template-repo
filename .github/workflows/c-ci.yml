@@ -13,11 +13,12 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Run clang-format check
+        if: |
+          find src/ -type f \( -name "*.c" -o -name "*.h" \) 2>/dev/null | grep -q .
         uses: jidicula/clang-format-action@v4.11.0
         with:
           clang-format-version: '15'
           check-path: 'src'
-        continue-on-error: true
 
       - name: Install cppcheck
         run: sudo apt-get update && sudo apt-get install -y cppcheck
