@@ -15,4 +15,9 @@ jobs:
         with:
           components: clippy
       - name: Run Clippy
-        run: cargo clippy -- -D warnings
+        run: |
+          if [ -f "Cargo.toml" ]; then
+            cargo clippy -- -D warnings
+          else
+            echo "No Cargo.toml found, skipping clippy"
+          fi
