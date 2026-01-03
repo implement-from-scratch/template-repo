@@ -1,49 +1,34 @@
 # Contributing Guide
 
-Thank you for your interest in contributing! This guide outlines our step-by-step PR process to ensure code quality and maintainability.
+## Code Review Process
+- All changes must be reviewed by the code owners.
+- Ensure all CI checks pass before requesting a review.
+- Address all comments and resolve conversations before merging.
 
-## Step-by-Step PR Logic
+## Testing Requirements
+- Unit tests are required for all new features and bug fixes.
+- Integration tests should be added for significant changes.
+- Ensure all tests pass locally using `make check` before pushing.
 
-We follow an **atomic commit** approach where each PR should build the system incrementally, one logical step at a time. This makes code review easier and preserves the educational value of seeing how the system was constructed.
+## Documentation Requirements
+- Update `README.md` if there are changes to the build or usage instructions.
+- Add assertions and comments for public APIs.
+- Ensure comments are clear and strictly in simple English (no emojis).
 
-### Commit Structure
+## Commit Message Conventions
+- Use present tense ("Add feature" not "Added feature").
+- Use the imperative mood ("Move cursor to..." not "Moves cursor to...").
+- Reference issues and pull requests liberally after the first line.
 
-A single PR should **not** be a "code dump." Instead, break your implementation into logical commits:
+## Branch Naming Conventions
+- `feature/` for new features (e.g., `feature/login-system`).
+- `bugfix/` for bug fixes (e.g., `bugfix/memory-leak`).
+- `hotfix/` for urgent fixes.
+- `docs/` for documentation updates.
 
-#### Commit 1: Define Interfaces and Data Structures
-- Add header files (`include/`)
-- Define function signatures
-- Define data structures and their relationships
-- Document the API contract
-
-#### Commit 2: Implement Core Logic
-- Implement the main algorithms
-- Add the primary business logic (e.g., hash table operations, network loop, memory allocator)
-- Focus on correctness first
-
-#### Commit 3: Add Tests and Documentation
-- Write unit tests (`tests/`)
-- Add integration tests if applicable
-- Update documentation (`docs/`)
-- Ensure all tests pass
-
-### Linear History
-
-We prefer **merge commits** or **rebase-merges** to preserve the step-by-step history of how the system was built. This allows future contributors to understand the evolution of the codebase.
-
-### Before Submitting
-
-- [ ] All commits follow the atomic structure above
-- [ ] Code passes all CI checks (formatting, static analysis, tests)
-- [ ] Documentation is updated
-- [ ] Tests are added and passing
-- [ ] PR description explains the changes and rationale
-
-### CI Requirements
-
-All PRs must pass:
-- Code formatting checks (clang-format for C/C++, rustfmt for Rust)
-- Static analysis (cppcheck for C/C++, clippy for Rust)
-- All tests must pass
-
-These checks are enforced via branch protection rules on `main`.
+## Pull Request Process
+1. Fork the repository.
+2. Create a new branch.
+3. Make your changes and commit them.
+4. Push to your fork.
+5. Open a Pull Request against the `main` branch.

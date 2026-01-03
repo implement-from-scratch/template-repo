@@ -1,8 +1,14 @@
-# Tests
+# Test Suite
 
-This directory contains unit and integration tests.
+This directory contains the comprehensive test suite for the project.
 
-Place your test files here. Use appropriate testing frameworks:
-- C: Unity, CMocka, or custom test harness
-- C++: Google Test, Catch2, or similar
-- Rust: Built-in `#[test]` modules or external crates
+## Structure
+- `unit/`: Unit tests (C/C++).
+- `integration/`: Integration tests.
+- `functional/`: Functional/E2E tests (Python/Shell).
+- `performance/`: Performance benchmarks.
+- `stress/`: Stress tests.
+- `fixtures/`: Test data.
+
+## Running Tests
+See `Makefile` or root `README.md` for instructions.
