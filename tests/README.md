@@ -1,14 +1,14 @@
-# Test Suite
+# Tests
 
-This directory contains the comprehensive test suite for the project.
+- `test_*.c`: unit tests. Each file is a standalone program linked against
+  everything in `src/` except `main.c`. Use `assert`, and test error paths as
+  well as the normal case.
+- `integration.sh`: runs the built program and checks its output. It takes
+  the program path and, optionally, a command to run it under (for example
+  valgrind, which `make valgrind` passes).
 
-## Structure
-- `unit/`: Unit tests (C/C++).
-- `integration/`: Integration tests.
-- `functional/`: Functional/E2E tests (Python/Shell).
-- `performance/`: Performance benchmarks.
-- `stress/`: Stress tests.
-- `fixtures/`: Test data.
-
-## Running Tests
-See `Makefile` or root `README.md` for instructions.
+```bash
+make test                 # all unit tests
+make test-one T=example   # only tests/test_example.c
+make integration-test     # tests/integration.sh
+```

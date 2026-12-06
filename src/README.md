@@ -1,5 +1,3 @@
 # Source Code
 
-This directory contains the primary source code files for the project.
-
-Place your implementation files here (`.c`, `.cpp`, `.rs`, etc.).
+`main.c` holds `main`; every other file here is linked into the unit tests as well. `example.c` and `main.c` are example code; replace them.

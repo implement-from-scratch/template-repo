@@ -1,188 +1,132 @@
-# Project Configuration
-PROJECT_NAME := template-project
-VERSION := 1.0.0
+# Build for a C project in this organization.
+#
+# Layout: src/*.c (main.c holds main), include/*.h, tests/test_*.c (unit
+# tests, one program each), tests/integration.sh (optional end-to-end test).
+# Every repo uses the same target names; see `make help`.
 
-# Directories
-SRC_DIR := src
-INCLUDE_DIR := include
+TARGET := app
+
+CC ?= gcc
+# CFLAGS and LDFLAGS are for the user (make CFLAGS="-O0 -g"). Required flags
+# live in ALL_CFLAGS so that overriding CFLAGS does not drop them.
+CFLAGS ?= -O2
+LDFLAGS ?=
+ALL_CFLAGS := -std=c11 -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Werror -pedantic -Iinclude \
+	$(CFLAGS)
+ALL_LDFLAGS := $(LDFLAGS)
+LIBS :=
+
+# SANITIZE=1 builds everything with AddressSanitizer and UBSan.
+ifeq ($(SANITIZE),1)
+ALL_CFLAGS += -g -O1 -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all
+ALL_LDFLAGS += -fsanitize=address,undefined
+endif
+
 BUILD_DIR := build
-TEST_DIR := tests
-OBJ_DIR := $(BUILD_DIR)/obj
-BIN_DIR := $(BUILD_DIR)/bin
-COV_DIR := $(BUILD_DIR)/coverage
+SRCS := $(wildcard src/*.c)
+LIB_SRCS := $(filter-out src/main.c,$(SRCS))
+LIB_OBJS := $(LIB_SRCS:src/%.c=$(BUILD_DIR)/%.o)
+MAIN_OBJ := $(BUILD_DIR)/main.o
+HEADERS := $(wildcard include/*.h src/*.h)
+TEST_SRCS := $(wildcard tests/test_*.c)
+TEST_BINS := $(TEST_SRCS:tests/%.c=$(BUILD_DIR)/%)
+FORMAT_FILES := $(wildcard src/*.c src/*.h include/*.h tests/*.c)
+VALGRIND := valgrind --leak-check=full --errors-for-leak-kinds=definite --error-exitcode=1 -q
 
-# Compiler Configuration
-CC := gcc
-CXX := g++
-CFLAGS := -Wall -Wextra -Werror -pedantic -std=c11 -I$(INCLUDE_DIR)
-CXXFLAGS := -Wall -Wextra -Werror -pedantic -std=c++17 -I$(INCLUDE_DIR)
-LDFLAGS := 
-LIBS := 
+.PHONY: all build test test-one integration-test check format format-check lint sanitize \
+	valgrind coverage run clean docker-check help rust-build rust-test rust-fmt rust-clippy rust-check \
+	rust-clean
 
-# Debug/Release Flags
-DEBUG_FLAGS := -g -O0 -DDEBUG
-RELEASE_FLAGS := -O3 -DNDEBUG
-
-# Test Configuration
-TEST_FLAGS := -lcunit -lcheck -lgtest -pthread
-COVERAGE_FLAGS := --coverage -fprofile-arcs -ftest-coverage
-
-# Static Analysis
-CLANG_FORMAT := clang-format
-CLANG_TIDY := clang-tidy
-FORMAT_STYLE := -style=file
-
-# Platform Detection
-UNAME_S := $(shell uname -s)
-ifeq ($(UNAME_S),Linux)
-    PLATFORM := linux
-    NPROC := $(shell nproc)
-endif
-ifeq ($(UNAME_S),Darwin)
-    PLATFORM := macos
-    NPROC := $(shell sysctl -n hw.ncpu)
-endif
-
-# Parallel Compilation
-MAKEFLAGS += -j$(NPROC)
-
-# Source Files (Auto-detection)
-C_SOURCES := $(wildcard $(SRC_DIR)/*.c)
-CPP_SOURCES := $(wildcard $(SRC_DIR)/*.cpp)
-C_OBJECTS := $(patsubst $(SRC_DIR)/%.c,$(OBJ_DIR)/%.o,$(C_SOURCES))
-CPP_OBJECTS := $(patsubst $(SRC_DIR)/%.cpp,$(OBJ_DIR)/%.o,$(CPP_SOURCES))
-OBJECTS := $(C_OBJECTS) $(CPP_OBJECTS)
-
-# Test Files
-TEST_SOURCES := $(wildcard $(TEST_DIR)/*.c $(TEST_DIR)/*.cpp)
-TEST_BINARIES := $(patsubst $(TEST_DIR)/%.c,$(BIN_DIR)/test_%,$(TEST_SOURCES))
-
-# Output Binary
-TARGET := $(BIN_DIR)/$(PROJECT_NAME)
-
-# Colors
-RED := \033[0;31m
-GREEN := \033[0;32m
-YELLOW := \033[1;33m
-NC := \033[0m # No Color
-
-.PHONY: all build clean test coverage format lint check install uninstall help rust-build rust-test rust-fmt rust-clippy rust-check rust-clean
-
-# Default Target
 all: build
 
-# Build Targets
 build: $(TARGET)
-	@echo "$(GREEN)Build complete: $(TARGET)$(NC)"
 
-$(TARGET): $(OBJECTS)
-	@mkdir -p $(BIN_DIR)
-	@echo "$(YELLOW)Linking $(TARGET)...$(NC)"
-	@if [ -n "$(C_OBJECTS)" ]; then $(CC) $(OBJECTS) -o $@ $(LDFLAGS) $(LIBS); \
-	else $(CXX) $(OBJECTS) -o $@ $(LDFLAGS) $(LIBS); fi
+$(TARGET): $(MAIN_OBJ) $(LIB_OBJS)
+	$(CC) $(ALL_CFLAGS) -o $@ $^ $(ALL_LDFLAGS) $(LIBS)
 
-$(OBJ_DIR)/%.o: $(SRC_DIR)/%.c
-	@mkdir -p $(OBJ_DIR)
-	@echo "$(YELLOW)Compiling $<...$(NC)"
-	@$(CC) $(CFLAGS) $(if $(DEBUG),$(DEBUG_FLAGS),$(RELEASE_FLAGS)) -c $< -o $@
+$(BUILD_DIR)/%.o: src/%.c $(HEADERS)
+	@mkdir -p $(@D)
+	$(CC) $(ALL_CFLAGS) -c -o $@ $<
 
-$(OBJ_DIR)/%.o: $(SRC_DIR)/%.cpp
-	@mkdir -p $(OBJ_DIR)
-	@echo "$(YELLOW)Compiling $<...$(NC)"
-	@$(CXX) $(CXXFLAGS) $(if $(DEBUG),$(DEBUG_FLAGS),$(RELEASE_FLAGS)) -c $< -o $@
+# Unit tests link against everything in src/ except main.c.
+$(BUILD_DIR)/test_%: tests/test_%.c $(LIB_OBJS) $(HEADERS)
+	@mkdir -p $(@D)
+	$(CC) $(ALL_CFLAGS) -o $@ $< $(LIB_OBJS) $(ALL_LDFLAGS) $(LIBS)
 
-# Clean
-clean:
-	@echo "$(YELLOW)Cleaning build artifacts...$(NC)"
-	@rm -rf $(BUILD_DIR)
-	@echo "$(GREEN)Clean complete$(NC)"
+test: $(TEST_BINS)
+	@set -e; for t in $(TEST_BINS); do echo "== $$t"; ./$$t; done
+	@echo "All unit tests passed."
 
-# Test
-test: build
-	@echo "$(YELLOW)Running tests...$(NC)"
-	@# Test execution logic would go here, customized for the actual test framework used
-	@echo "$(GREEN)Tests passed$(NC)"
+# Run one unit test: make test-one T=example
+test-one: $(BUILD_DIR)/test_$(T)
+	./$(BUILD_DIR)/test_$(T)
 
-# Coverage
-coverage:
-	@echo "$(YELLOW)Generating coverage report...$(NC)"
-	@mkdir -p $(COV_DIR)
-	@# Coverage generation logic
-	@echo "$(GREEN)Coverage report generated used$(NC)"
+integration-test: $(TARGET)
+	@if [ -x tests/integration.sh ]; then ./tests/integration.sh ./$(TARGET); \
+	else echo "No tests/integration.sh"; fi
 
-# Code Formatting
+check: format-check lint test integration-test
+
 format:
-	@echo "$(YELLOW)Formatting code...$(NC)"
-	@find $(SRC_DIR) $(INCLUDE_DIR) $(TEST_DIR) -name '*.c' -o -name '*.cpp' -o -name '*.h' -o -name '*.hpp' | xargs $(CLANG_FORMAT) -i $(FORMAT_STYLE)
-	@echo "$(GREEN)Formatting complete$(NC)"
+	clang-format -i $(FORMAT_FILES)
 
-# Linting
+format-check:
+	clang-format --dry-run --Werror $(FORMAT_FILES)
+
 lint:
-	@echo "$(YELLOW)Running static analysis...$(NC)"
-	@find $(SRC_DIR) $(TEST_DIR) -name '*.c' -o -name '*.cpp' | xargs $(CLANG_TIDY) -p $(BUILD_DIR) 2>/dev/null || true
-	@echo "$(GREEN)Static analysis complete$(NC)"
+	cppcheck --enable=warning,performance,portability --error-exitcode=1 --inline-suppr \
+		--suppress=missingIncludeSystem -D_POSIX_C_SOURCE=200809L -Iinclude src tests
 
-# Check (Format + Lint + Test)
-check: format lint test
-	@echo "$(GREEN)All checks passed$(NC)"
+sanitize:
+	$(MAKE) clean
+	$(MAKE) SANITIZE=1 test integration-test
 
-# Install/Uninstall
-install: $(TARGET)
-	@echo "$(YELLOW)Installing binary...$(NC)"
-	@install -d /usr/local/bin
-	@install $(TARGET) /usr/local/bin/
-	@echo "$(GREEN)Installed to /usr/local/bin/$(PROJECT_NAME)$(NC)"
+# The integration script runs the program under the command given after it.
+valgrind: $(TEST_BINS) $(TARGET)
+	@set -e; for t in $(TEST_BINS); do $(VALGRIND) ./$$t; done
+	@if [ -x tests/integration.sh ]; then ./tests/integration.sh ./$(TARGET) $(VALGRIND); fi
 
-uninstall:
-	@echo "$(YELLOW)Uninstalling binary...$(NC)"
-	@rm -f /usr/local/bin/$(PROJECT_NAME)
-	@echo "$(GREEN)Uninstalled$(NC)"
+coverage:
+	$(MAKE) clean
+	$(MAKE) CFLAGS="-O0 -g --coverage" LDFLAGS="--coverage" test integration-test
+	gcov -o $(BUILD_DIR) $(SRCS)
 
-# Rust Targets
+run: $(TARGET)
+	./$(TARGET)
+
+clean:
+	rm -rf $(BUILD_DIR) $(TARGET) *.gcov
+
+# Run `make check` and `make sanitize` inside the Dockerfile's environment
+# (Linux, same tools as CI). SYS_PTRACE lets LeakSanitizer run in a container.
+DOCKER_IMAGE := ifs-$(TARGET)-dev
+docker-check:
+	docker build -t $(DOCKER_IMAGE) .
+	docker run --rm --cap-add=SYS_PTRACE -u "$$(id -u):$$(id -g)" -v "$(CURDIR)":/work \
+		$(DOCKER_IMAGE) sh -c 'make check && make sanitize'
+
+# Rust projects (Cargo.toml at the root)
 rust-build:
-	@echo "$(YELLOW)Building Rust project...$(NC)"
-	@if [ -f "Cargo.toml" ]; then cargo build; else echo "$(RED)Cargo.toml not found$(NC)"; exit 1; fi
-	@echo "$(GREEN)Rust build complete$(NC)"
-
+	cargo build
 rust-test:
-	@echo "$(YELLOW)Running Rust tests...$(NC)"
-	@if [ -f "Cargo.toml" ]; then cargo test; else echo "$(RED)Cargo.toml not found$(NC)"; exit 1; fi
-	@echo "$(GREEN)Rust tests passed$(NC)"
-
+	cargo test
 rust-fmt:
-	@echo "$(YELLOW)Formatting Rust code...$(NC)"
-	@if [ -f "Cargo.toml" ]; then cargo fmt; else echo "$(RED)Cargo.toml not found$(NC)"; exit 1; fi
-	@echo "$(GREEN)Rust formatting complete$(NC)"
-
+	cargo fmt --check
 rust-clippy:
-	@echo "$(YELLOW)Running Rust clippy...$(NC)"
-	@if [ -f "Cargo.toml" ]; then cargo clippy -- -D warnings; else echo "$(RED)Cargo.toml not found$(NC)"; exit 1; fi
-	@echo "$(GREEN)Rust clippy passed$(NC)"
-
+	cargo clippy --all-targets -- -D warnings
 rust-check: rust-fmt rust-clippy rust-test
-	@echo "$(GREEN)Rust checks passed$(NC)"
-
 rust-clean:
-	@echo "$(YELLOW)Cleaning Rust artifacts...$(NC)"
-	@if [ -f "Cargo.toml" ]; then cargo clean; else echo "$(RED)Cargo.toml not found$(NC)"; exit 1; fi
-	@echo "$(GREEN)Rust clean complete$(NC)"
+	cargo clean
 
-# Help
 help:
-	@echo "Available targets:"
-	@echo "  make all          - Build all targets"
-	@echo "  make build        - Compile source files (C/C++)"
-	@echo "  make clean        - Remove build artifacts (C/C++)"
-	@echo "  make test         - Run all tests (C/C++)"
-	@echo "  make coverage     - Generate code coverage report (C/C++)"
-	@echo "  make format       - Format code using clang-format (C/C++)"
-	@echo "  make lint         - Run static analysis using clang-tidy (C/C++)"
-	@echo "  make check        - Run format + lint + test (C/C++)"
-	@echo "  make install      - Install binaries"
-	@echo "  make uninstall    - Uninstall binaries"
-	@echo "  make rust-build   - Build Rust project"
-	@echo "  make rust-test    - Run Rust tests"
-	@echo "  make rust-fmt     - Format Rust code"
-	@echo "  make rust-clippy  - Run Clippy linter"
-	@echo "  make rust-check   - Run fmt + clippy + test (Rust)"
-	@echo "  make rust-clean   - Clean Rust artifacts"
+	@echo "build             Build ./$(TARGET)"
+	@echo "run               Build and run ./$(TARGET)"
+	@echo "test              Build and run all unit tests (tests/test_*.c)"
+	@echo "test-one T=name   Run tests/test_<name>.c only"
+	@echo "integration-test  Run tests/integration.sh against ./$(TARGET)"
+	@echo "check             format-check + lint + test + integration-test"
+	@echo "sanitize          Run tests under ASan and UBSan"
+	@echo "valgrind          Run tests and ./$(TARGET) under valgrind"
+	@echo "coverage          Build with --coverage, run tests, write .gcov files"
+	@echo "docker-check      Run check and sanitize inside the Dockerfile's environment"
+	@echo "rust-check        cargo fmt --check, clippy, and test (Rust projects)"

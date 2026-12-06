@@ -1,5 +1,3 @@
 # Header Files
 
-This directory contains header files for C/C++ projects.
-
-Place your header files (`.h`, `.hpp`) here.
+Public headers. `include/example.h` belongs to the example code; replace it.
