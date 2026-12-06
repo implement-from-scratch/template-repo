@@ -33,7 +33,7 @@ TEST_BINS := $(TEST_SRCS:tests/%.c=$(BUILD_DIR)/%)
 FORMAT_FILES := $(wildcard src/*.c src/*.h include/*.h tests/*.c)
 VALGRIND := valgrind --leak-check=full --errors-for-leak-kinds=definite --error-exitcode=1 -q
 
-.PHONY: all build test test-one integration-test check format format-check lint sanitize \
+.PHONY: all build test test-one integration-test check docs-check format format-check lint sanitize \
 	valgrind coverage run clean docker-check help rust-build rust-test rust-fmt rust-clippy rust-check \
 	rust-clean
 
@@ -65,7 +65,7 @@ integration-test: $(TARGET)
 	@if [ -x tests/integration.sh ]; then ./tests/integration.sh ./$(TARGET); \
 	else echo "No tests/integration.sh"; fi
 
-check: format-check lint test integration-test
+check: format-check lint docs-check test integration-test
 
 format:
 	clang-format -i $(FORMAT_FILES)
@@ -76,6 +76,10 @@ format-check:
 lint:
 	cppcheck --enable=warning,performance,portability --error-exitcode=1 --inline-suppr \
 		--suppress=missingIncludeSystem -D_POSIX_C_SOURCE=200809L -Iinclude src tests
+
+# Code quoted in docs/ must match the source (see the script for the rules).
+docs-check:
+	python3 scripts/check_doc_snippets.py
 
 sanitize:
 	$(MAKE) clean
@@ -124,7 +128,8 @@ help:
 	@echo "test              Build and run all unit tests (tests/test_*.c)"
 	@echo "test-one T=name   Run tests/test_<name>.c only"
 	@echo "integration-test  Run tests/integration.sh against ./$(TARGET)"
-	@echo "check             format-check + lint + test + integration-test"
+	@echo "check             format-check + lint + docs-check + test + integration-test"
+	@echo "docs-check        Code quoted in docs/ matches the source"
 	@echo "sanitize          Run tests under ASan and UBSan"
 	@echo "valgrind          Run tests and ./$(TARGET) under valgrind"
 	@echo "coverage          Build with --coverage, run tests, write .gcov files"
